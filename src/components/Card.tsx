@@ -1,53 +1,110 @@
-import React, {useMemo} from 'react';
-import moment from 'moment';
-import clearSky from '../assets/01d.svg';
-import fewClouds from '../assets/02d.svg';
-import showerRain from '../assets/09d.svg';
-import rain from '../assets/10d.svg';
-import thunderstorm from '../assets/11d.svg';
-import snow from '../assets/13d.svg';
-import mist from '../assets/50d.svg';
+import React from 'react';
+import { SavedCity, TemperatureUnit, WeatherData } from '../types';
+import {
+  capitalizeWords,
+  formatCityTime,
+  formatSpeed,
+  formatTemp,
+  getWeatherIcon,
+} from '../utilities/weatherHelpers';
 
-import { WeatherData } from "../types";
-
-const SOURCES = new Map<string,any>();
-SOURCES.set("Clear", clearSky);
-SOURCES.set("Rain", rain);
-SOURCES.set("Clouds", fewClouds);
-SOURCES.set("Snow", snow)
-SOURCES.set("Thunderstorm", thunderstorm)
-SOURCES.set("Drizzle", showerRain)
-
-const Card: React.FC<WeatherData> = ({ weather, main, wind, name }) => {
-
-  const {src, className} = useMemo(()=>{
-    if(!weather || weather.length === 0) return {src:null, className:""}
-
-    const w = weather[0].main;
-    const src = SOURCES.get(w);
-    if(!src){
-      return {src: mist, className:"weather-icon-3"}
-    }
-    return {src, className:"weather-icon-1"};
-  },[weather])
-
-  return (
-    <div className="card">
-      {
-        src?  <img src={src} className={className}/>  : null
-      }
-
-      <div className="info-card">
-        <div className="name-temp">
-          <h4>{name}</h4>
-          {main ? <h5>{Math.round(main.temp)}ºC</h5> : null}
-        </div>
-        {wind ? <ul>windspeed : {Math.round(wind.speed)} km/h</ul> : null}
-        <ul>{moment().format('dddd')}: {moment().format('HH:mm')}</ul>
-        {weather ? <ul>{weather[0].main}</ul> : null} 
-      </div>
-    </div>
-  )
+interface CardProps {
+  city: SavedCity;
+  weather?: WeatherData;
+  unit: TemperatureUnit;
+  isActive: boolean;
+  onSelect: () => void;
+  onRemove?: () => void;
 }
 
-export default Card
+const Card: React.FC<CardProps> = ({
+  city,
+  weather,
+  unit,
+  isActive,
+  onSelect,
+  onRemove,
+}) => {
+  const condition = weather?.weather?.[0];
+  const nowSec = Math.floor(Date.now() / 1000);
+  const localTime = weather ? formatCityTime(nowSec, weather.timezone, 'time') : '—';
+
+  return (
+    <div
+      className={`city-mini-card ${isActive ? 'is-active' : ''}`}
+      role="button"
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+      aria-current={isActive ? 'true' : undefined}
+    >
+      <div className="city-mini-top">
+        <div className="city-mini-title-group">
+          <div className="city-mini-name-row">
+            <h4>{city.name}</h4>
+            {city.isCurrentLocation && (
+              <span className="mini-loc-dot" title="Your current location" aria-label="My Location">
+                ●
+              </span>
+            )}
+          </div>
+          <span className="city-mini-meta">
+            {city.country} · {localTime}
+          </span>
+        </div>
+
+        <div className="city-mini-temp-wrap">
+          {weather ? (
+            <>
+              <img
+                src={getWeatherIcon(condition?.icon)}
+                alt={condition?.description || ''}
+                width={38}
+                height={38}
+              />
+              <span className="city-mini-temp">{formatTemp(weather.main.temp, unit)}</span>
+            </>
+          ) : (
+            <span className="city-mini-loading">…</span>
+          )}
+        </div>
+      </div>
+
+      <div className="city-mini-bottom">
+        <span className="city-mini-cond">
+          {weather
+            ? capitalizeWords(condition?.description || condition?.main || '')
+            : 'Loading…'}
+        </span>
+        {weather && (
+          <span className="city-mini-stats">
+            H:{formatTemp(weather.main.temp_max, unit)} L:{formatTemp(weather.main.temp_min, unit)}{' '}
+            · {formatSpeed(weather.wind.speed, unit)}
+          </span>
+        )}
+      </div>
+
+      {onRemove && !city.isCurrentLocation && (
+        <button
+          type="button"
+          className="city-remove-btn"
+          aria-label={`Remove ${city.name}`}
+          title={`Remove ${city.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+};
+
+export default Card;
